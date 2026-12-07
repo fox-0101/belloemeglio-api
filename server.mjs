@@ -52,9 +52,17 @@ function sleep(ms) {
 }
 
 // ─── Pipeline ───────────────────────────────────────────────────
-async function publishPreview(slug, azienda) {
+// opts.domain=false (ADR-053, demo collegate a GitHub dall'editor Lovable):
+// niente dominio custom, perché {slug}.belloemeglio.it resta sul proxy
+// belloemeglio-demos che punta all'host *.vercel.app di questo progetto. Per lo
+// stesso motivo l'host di produzione deve essere pubblico (ssoProtection null).
+// Il template Lovable (TanStack Start + nitro) produce .vercel/output da solo:
+// framework null, nessun preset da impostare (verificato su bounty-rimini 7/12).
+async function publishPreview(slug, azienda, opts = {}) {
   const steps = [];
-  const domain = `${slug}.${DOMAIN_BASE}`;
+  const conDominio = opts.domain !== false;
+  const waitS = Math.min(Math.max(Number(opts.wait_s) || 120, 30), 900);
+  const domain = conDominio ? `${slug}.${DOMAIN_BASE}` : null;
 
   // Step 1: Create/check project
   let projectId;
@@ -65,7 +73,7 @@ async function publishPreview(slug, azienda) {
   } else {
     const create = await vercelAPI("/v10/projects", "POST", {
       name: slug,
-      framework: "vite",
+      framework: conDominio ? "vite" : null,
       gitRepository: { repo: `${GITHUB_ORG}/${slug}`, type: "github" },
     });
     if (create.status === 200 || create.status === 201) {
@@ -102,14 +110,24 @@ async function publishPreview(slug, azienda) {
   }
 
   // Step 2: Add domain (bloccante — senza dominio il sito non è raggiungibile)
-  const domRes = await vercelAPI(`/v10/projects/${projectId}/domains`, "POST", { name: domain });
-  if (domRes.status === 200 || domRes.status === 201) {
-    steps.push({ step: "domain", status: "added", domain });
-  } else if (domRes.status === 409) {
-    steps.push({ step: "domain", status: "already_configured", domain });
+  if (conDominio) {
+    const domRes = await vercelAPI(`/v10/projects/${projectId}/domains`, "POST", { name: domain });
+    if (domRes.status === 200 || domRes.status === 201) {
+      steps.push({ step: "domain", status: "added", domain });
+    } else if (domRes.status === 409) {
+      steps.push({ step: "domain", status: "already_configured", domain });
+    } else {
+      steps.push({ step: "domain", status: "failed", http: domRes.status, details: domRes.data });
+      return { ok: false, error: `Domain setup failed: ${domRes.status}`, slug, domain, steps };
+    }
   } else {
-    steps.push({ step: "domain", status: "failed", http: domRes.status, details: domRes.data });
-    return { ok: false, error: `Domain setup failed: ${domRes.status}`, slug, domain, steps };
+    // Il proxy deve poter leggere l'host *.vercel.app di produzione.
+    const prot = await vercelAPI(`/v9/projects/${projectId}`, "PATCH", { ssoProtection: null });
+    if (prot.status !== 200) {
+      steps.push({ step: "protection", status: "failed", http: prot.status, details: prot.data });
+      return { ok: false, error: `Cannot make production host public: ${prot.status}`, slug, steps };
+    }
+    steps.push({ step: "protection", status: "public" });
   }
 
   // Step 3: Trigger build via Vercel Deployments API (più affidabile dei deploy hooks)
@@ -193,30 +211,37 @@ async function publishPreview(slug, azienda) {
     steps.push({ step: "deploy", status: "no_trigger", message: "Could not trigger deployment via API or hook" });
   }
 
-  // Step 4: Wait for deploy to be READY (max 120s)
+  // Step 4: Wait for deploy to be READY (default 120s, opts.wait_s fino a 900)
   let deployReady = false;
-  for (let i = 0; i < 12; i++) {
-    const deps = await vercelAPI(`/v6/deployments?projectId=${projectId}&limit=1`);
+  let deploySha = null;
+  for (let i = 0; i < Math.ceil(waitS / 10); i++) {
+    const deps = await vercelAPI(`/v6/deployments?projectId=${projectId}&limit=1${conDominio ? "" : "&target=production"}`);
     const dep = deps.data?.deployments?.[0];
     if (dep && (dep.readyState === "READY" || dep.state === "READY")) {
       deployReady = true;
-      steps.push({ step: "deploy", status: "ready", url: dep.url });
+      deploySha = dep.meta?.githubCommitSha || null;
+      steps.push({ step: "deploy", status: "ready", url: dep.url, sha: deploySha });
       break;
     }
     const state = dep?.readyState || dep?.state || "no_deployment";
     if (i === 0) steps.push({ step: "deploy_wait", status: "polling", currentState: state });
+    if (state === "ERROR" || state === "CANCELED") {
+      steps.push({ step: "deploy", status: "failed", state, url: dep?.url });
+      break;
+    }
     await sleep(10000);
   }
   if (!deployReady) {
-    steps.push({ step: "deploy", status: "pending", message: "Not ready after 120s, check later" });
+    steps.push({ step: "deploy", status: "pending", message: `Not ready after ${waitS}s, check later` });
   }
+  const productionHost = conDominio ? null : await productionHostOf(projectId);
 
   // Se il deploy non è pronto, è un fallimento — Relay NON deve aggiornare Notion
   if (!deployReady) {
     return {
       ok: false,
-      error: "Deploy not ready after 120s — no deployment found. Check Vercel git integration.",
-      preview_url: `https://${domain}`,
+      error: `Deploy not ready after ${waitS}s — check Vercel git integration and build logs.`,
+      preview_url: domain ? `https://${domain}` : null,
       slug,
       azienda,
       project_id: projectId,
@@ -228,14 +253,23 @@ async function publishPreview(slug, azienda) {
 
   return {
     ok: true,
-    preview_url: `https://${domain}`,
+    preview_url: domain ? `https://${domain}` : `https://${productionHost}`,
     slug,
     azienda,
     project_id: projectId,
     domain,
+    production_host: productionHost,
+    deploy_sha: deploySha,
     deploy_ready: true,
     steps,
   };
+}
+
+/** Host *.vercel.app stabile del progetto (dominio di default, segue l'ultimo deploy di produzione). */
+async function productionHostOf(projectId) {
+  const r = await vercelAPI(`/v9/projects/${projectId}/domains`);
+  const domini = (r.data?.domains || []).map((d) => d.name).filter((n) => n.endsWith(".vercel.app"));
+  return domini.sort((a, b) => a.length - b.length)[0] || null;
 }
 
 async function checkStatus(slug) {
@@ -245,6 +279,14 @@ async function checkStatus(slug) {
   }
   const p = check.data;
   const dep = p.latestDeployments?.[0] || {};
+  // ADR-053: il worker aspetta il deploy di produzione di un commit preciso.
+  const prod = await vercelAPI(`/v6/deployments?projectId=${p.id}&target=production&limit=10`);
+  const deployments = (prod.data?.deployments || []).map((d) => ({
+    sha: d.meta?.githubCommitSha || null,
+    state: d.readyState || d.state || "unknown",
+    url: d.url || null,
+    created: d.created || null,
+  }));
   return {
     ok: true,
     project_id: p.id,
@@ -253,6 +295,8 @@ async function checkStatus(slug) {
     deploy_state: dep.readyState || dep.state || "unknown",
     deploy_url: dep.url || null,
     domains: p.alias || [],
+    production_host: await productionHostOf(p.id),
+    deployments,
   };
 }
 
@@ -295,8 +339,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: false, error: "slug is required" }));
         return;
       }
-      console.log(`[${new Date().toISOString()}] POST /publish slug=${body.slug} azienda=${body.azienda || ""}`);
-      const result = await publishPreview(body.slug, body.azienda || body.slug);
+      console.log(`[${new Date().toISOString()}] POST /publish slug=${body.slug} azienda=${body.azienda || ""} domain=${body.domain !== false}`);
+      const result = await publishPreview(body.slug, body.azienda || body.slug, {
+        domain: body.domain,
+        wait_s: body.wait_s,
+      });
       res.writeHead(result.ok ? 200 : 500);
       res.end(JSON.stringify(result, null, 2));
       console.log(`[${new Date().toISOString()}] → ${result.ok ? "OK" : "FAIL"} ${result.preview_url || ""}`);
