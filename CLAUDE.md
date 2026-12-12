@@ -34,3 +34,12 @@ Dopo il merge
   github_ref, quando i criteri della sezione Verifica sono veri in produzione.
 - Difetti o idee emersi e non fatti: create_backlog_item, un item per guasto.
 - Prima di chiudere il thread salva la sessione: nel cloud l'hook non scatta.
+
+## Come si lavora (BKL-0322)
+
+Regole valide in tutti i repo del gruppo. Sono le stesse che Doc usa quando scrive BKL e ADR.
+
+1. **Interpretazione dichiarata.** Prima di scrivere codice scegli l'interpretazione più probabile della richiesta, scrivila nella PR o nella risposta e vai avanti. Ti fermi solo dove lo chiede il Registro qui sopra (BKL/ADR, ok di Alessandro) o davanti a un passo irreversibile.
+2. **Semplicità.** Scegli la soluzione più semplice che risolve il problema. Niente astrazioni, opzioni o configurazioni "per il futuro".
+3. **Modifiche chirurgiche.** Tocca solo ciò che serve al BKL o all'ADR. Niente refactor, riformattazioni o pulizie non richieste. Un difetto visto e non sistemato diventa un create_backlog_item.
+4. **Obiettivo verificabile.** Per un bug scrivi prima il test che lo riproduce e fallisce, poi la correzione che lo fa passare. Per una feature fissa prima il criterio che la dimostra. Poi CI verde prima del merge.
