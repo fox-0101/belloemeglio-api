@@ -43,3 +43,14 @@ Regole valide in tutti i repo del gruppo. Sono le stesse che Doc usa quando scri
 2. **Semplicità.** Scegli la soluzione più semplice che risolve il problema. Niente astrazioni, opzioni o configurazioni "per il futuro".
 3. **Modifiche chirurgiche.** Tocca solo ciò che serve al BKL o all'ADR. Niente refactor, riformattazioni o pulizie non richieste. Un difetto visto e non sistemato diventa un create_backlog_item.
 4. **Obiettivo verificabile.** Per un bug scrivi prima il test che lo riproduce e fallisce, poi la correzione che lo fa passare. Per una feature fissa prima il criterio che la dimostra. Poi CI verde prima del merge.
+
+## Chiavi e segreti (BKL-0399)
+
+Regola valida in tutti i repo del gruppo e per ogni agente. Vale quando un lavoro chiede ad Alessandro di generare o copiare una chiave (API key, token, segreto di webhook, password di servizio) e di metterla da qualche parte.
+
+1. **Due tab aperti da te.** Apri in Chrome (Claude in Chrome; se manca, il browser integrato dell'app Claude) la pagina dove la chiave si genera o si copia, già sul punto giusto, e la pagina di destinazione (env di Vercel, secret di Supabase, Render o GitHub, impostazioni del servizio) con il nome della variabile già scritto, gli ambienti già scelti e il cursore nel campo del valore.
+2. **Ad Alessandro restano tre gesti:** genera o copia, incolla, salva. Gli dici in una riga cosa fare in ciascun tab. Non deve chiederlo: è il modo di default.
+3. **Il valore non lo tocchi.** Non lo leggi, non lo copi, non lo salvi: niente screenshot o lettura della pagina dopo che è comparso o è stato incollato, niente valore in chat, file, memoria, log o commit.
+4. **Mai valori segnaposto.** Un valore finto accende la funzione e la fa fallire (FOX_RITORNO_TOKEN, 13/12/2026). Se la chiave non c'è ancora, la variabile non si crea.
+5. **Dopo il salvataggio** verifichi solo che la variabile esista (nome e ambienti) e, se serve, fai partire il redeploy.
+6. **Senza browser raggiungibile** dai i due link diretti e il nome esatto della variabile, nell'ordine in cui usarli.
