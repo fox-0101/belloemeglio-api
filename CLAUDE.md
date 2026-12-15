@@ -35,6 +35,15 @@ Dopo il merge
 - Difetti o idee emersi e non fatti: create_backlog_item, un item per guasto.
 - Prima di chiudere il thread salva la sessione: nel cloud l'hook non scatta.
 
+Mandati senza codice (ADR-087 di agent-os-v2)
+- Un mandato che produce un foglio, un documento, un parere o una decisione non
+  apre un BKL di comodo: collega_risultato (intenzione prima di creare il file,
+  poi bozza con l'ID) e alla fine consegna_mandato con le prove.
+- Se collega_risultato risponde intenzione_aperta, cerca il file con quel
+  riferimento e collegalo: non ricrearlo.
+- Il mandato si chiude quando il committente accetta (verifica_mandato), non con
+  chiudi_mandato.
+
 ## Come si lavora (BKL-0322)
 
 Regole valide in tutti i repo del gruppo. Sono le stesse che Doc usa quando scrive BKL e ADR.
