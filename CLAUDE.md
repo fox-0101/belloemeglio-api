@@ -6,8 +6,8 @@ Fa parte del progetto belloemeglio: le regole generali del prodotto stanno nel C
 
 ## Registro Agent OS (obbligatorio, vale anche nei thread dei progetti Claude)
 
-Progetto in anagrafica: belloemeglio, tenant djungle. Le decisioni stanno in Agent OS
-(connettore djungle-agent-os), non in file locali. Passa sempre tenant_slug "djungle".
+Progetto in anagrafica: belloemeglio, tenant fnx. Le decisioni stanno in Agent OS
+(connettore djungle-agent-os), non in file locali. Passa sempre tenant_slug "fnx".
 
 Prima di scrivere codice
 - Serve un BKL in_progress o un ADR in_implementation di questo progetto:
@@ -16,7 +16,7 @@ Prima di scrivere codice
 - Se non c'è: create_backlog_item con titolo e brief (source "agente"),
   poi fermati e chiedi l'ok. Non decidere da solo cosa sviluppare.
 - Lavoro strutturale (schema, nuovo servizio, cambio di flusso): serve un ADR,
-  e lo scrive Doc (invoke_agent con agent_id "AGT-8", tenant_slug "djungle"), non tu.
+  e lo scrive Doc (invoke_agent con agent_id "AGT-8", tenant_slug "fnx"), non tu.
 - Non cambiare lo stato degli ADR prima del merge.
 
 PR
