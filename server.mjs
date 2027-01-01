@@ -9,7 +9,8 @@
  *   GET  /status/:slug   — Controlla stato progetto Vercel
  *   GET  /health         — Health check
  *
- * Autenticazione: header "x-api-key" richiesto su POST /publish
+ * Autenticazione: header "x-api-key" richiesto su tutto tranne GET /health.
+ * Senza API_KEY il servizio non parte (BKL-2010).
  */
 
 import { createServer } from "node:http";
@@ -25,6 +26,10 @@ const PORT = parseInt(process.env.PORT || "3456", 10);
 
 if (!VERCEL_TOKEN) {
   console.error("❌ VERCEL_TOKEN mancante. Imposta VERCEL_TOKEN nelle env vars.");
+  process.exit(1);
+}
+if (!API_KEY.trim()) {
+  console.error("❌ API_KEY mancante o vuota: senza, le rotte sarebbero aperte a chiunque. Impostala su Render → belloemeglio-api → Environment.");
   process.exit(1);
 }
 
@@ -325,14 +330,15 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Da qui in giù serve la chiave, su ogni rotta
+    if (req.headers["x-api-key"] !== API_KEY) {
+      res.writeHead(401);
+      res.end(JSON.stringify({ ok: false, error: "Unauthorized — x-api-key header required" }));
+      return;
+    }
+
     // Publish preview
     if (url.pathname === "/publish" && req.method === "POST") {
-      // Auth check
-      if (API_KEY && req.headers["x-api-key"] !== API_KEY) {
-        res.writeHead(401);
-        res.end(JSON.stringify({ ok: false, error: "Unauthorized — x-api-key header required" }));
-        return;
-      }
       const body = await parseBody(req);
       if (!body.slug) {
         res.writeHead(400);
