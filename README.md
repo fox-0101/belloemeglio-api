@@ -15,5 +15,5 @@ API server for the belloemeglio.it deploy pipeline. Deployed on Render.
 | `VERCEL_TOKEN` | Yes | Vercel API token (Full Account scope) |
 | `VERCEL_TEAM_ID` | Yes | Vercel team ID |
 | `GITHUB_ORG` | No | GitHub org (default: fox-0101) |
-| `API_KEY` | No | API key for POST /publish authentication |
+| `API_KEY` | Yes | Key for every endpoint except `GET /health` (header `x-api-key`). The service does not start without it |
 | `PORT` | No | Server port (default: 3456, Render sets this automatically) |
